@@ -86,6 +86,7 @@ jobs:
             "--preset dev-mode"
             "--toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake"
             "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON"
+            "-DAPPEND_CXXFLAGS=-fno-module-local-hints"
           )
           ctest_start(APPEND)
           ctest_configure(OPTIONS "${configure_opts}")
