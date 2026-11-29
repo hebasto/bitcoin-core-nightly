@@ -31,7 +31,8 @@ jobs:
         id: checkout
         uses: actions/checkout@v7
         with:
-          repository: bitcoin/bitcoin
+          repository: hebasto/bitcoin
+          ref: 261129-module-local
 
       - name: Install dependencies
         run: |
