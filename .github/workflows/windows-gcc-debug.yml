@@ -1,0 +1,100 @@
+name: Windows, GCC, Debug
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-gcc-debug.yml'
+      - 'patches/windows-fopen-noinherit.patch'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Manager"]
+    types: [requested]
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}${{ github.event_name != 'pull_request' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI_HOST: x86_64-w64-mingw32ucrt
+
+jobs:
+  windows-cross:
+    name: 'Windows, cross-build only, Debug: no GUI'
+    runs-on: ubuntu-latest
+    container: fedora:latest
+
+    steps:
+      - name: Checkout Bitcoin Core repo
+        uses: actions/checkout@v7
+        with:
+          repository: bitcoin/bitcoin
+
+      - name: Checkout this repo
+        uses: actions/checkout@v7
+        with:
+          path: nightly
+
+      - name: Install dependencies
+        run: |
+          dnf install -y cmake make patch ucrt64-gcc-c++ which gawk gcc
+
+      # Keep child processes from inheriting open files; see the patch header.
+      - name: Patch Bitcoin Core
+        run: patch -p1 -i nightly/patches/windows-fopen-noinherit.patch
+
+      - name: Build depends
+        run: |
+          gmake -C depends -j $(nproc) HOST=${{ env.CI_HOST }} NO_QT=1 LOG=1
+
+      # The "Debug" configuration defines DEBUG_LOCKORDER, which the other
+      # MinGW-w64 jobs do not cover; see https://github.com/bitcoin/bitcoin/issues/36973.
+      - name: Generate buildsystem
+        run: |
+          cmake -B build \
+            --toolchain depends/${{ env.CI_HOST }}/toolchain.cmake \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DREDUCE_EXPORTS=ON \
+            -DBUILD_BENCH=ON \
+            -DBUILD_FUZZ_BINARY=ON
+
+      - name: Build
+        run: cmake --build build -j $(nproc)
+
+      - name: Upload built executables
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.CI_HOST }}-debug-executables-${{ github.run_id }}
+          path: |
+            build/bin/*.exe
+            build/src/**/*.exe
+
+  windows-native-test:
+    name: 'Windows, test cross-built Debug executables natively'
+    runs-on: windows-2025-vs2026
+    needs: windows-cross
+    defaults:
+      run:
+        shell: pwsh -Command "$PSNativeCommandUseErrorActionPreference = $true; $ErrorActionPreference = 'Stop'; & '{0}'"
+
+    steps:
+      - name: Download built executables
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.CI_HOST }}-debug-executables-${{ github.run_id }}
+
+      - name: Check 'bitcoind.exe' executable
+        # https://learn.microsoft.com/en-us/cpp/build/building-on-the-command-line?view=msvc-180#developer_command_file_locations
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64 -no_logo
+          pwsh.exe -Command "dumpbin.exe /imports bin\bitcoind.exe | Select-String -Pattern '\S+\.dll' -CaseSensitive:$false" || exit 1
+          bin\bitcoind.exe -version || exit 1
+
+      - name: Run unit tests
+        run: |
+          bin\test_bitcoin.exe -l test_suite
+          src\secp256k1\bin\exhaustive_tests.exe
+          src\secp256k1\bin\noverify_tests.exe
+          src\secp256k1\bin\tests.exe
+          src\univalue\object.exe
+          src\univalue\unitester.exe
