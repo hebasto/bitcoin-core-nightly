@@ -45,9 +45,15 @@ jobs:
           key: clang-cl-x86_64-debug-vcpkg-${{ steps.vcpkg-cache-key.outputs.image-version }}-${{ hashFiles('vcpkg-packages.txt') }}
           restore-keys: clang-cl-x86_64-debug-vcpkg-${{ steps.vcpkg-cache-key.outputs.image-version }}-
 
+      # The image leaves about 30 GB free on the C: drive, where vcpkg lives,
+      # which is less than the debug and release build trees of a single Qt
+      # package can take. Build on the drive that holds the workspace instead,
+      # under a short path, and drop each build tree once its package is
+      # installed.
       - name: Install dependencies
         run: |
-          vcpkg install ${{ env.VCPKG_PACKAGES }}
+          $buildtrees = "$(Split-Path -Qualifier $env:RUNNER_TEMP)\vcpkg-bt"
+          vcpkg install --x-buildtrees-root=$buildtrees --clean-after-build ${{ env.VCPKG_PACKAGES }}
 
       - name: Save vcpkg binary cache
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
