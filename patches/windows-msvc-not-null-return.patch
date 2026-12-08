@@ -8,10 +8,10 @@ bitcoin/bitcoin#36451. The two returns get an explicit std::move().
 Applied by .github/workflows/windows-cl-x86_64.yml.
 
 diff --git a/src/node/block_template_manager.cpp b/src/node/block_template_manager.cpp
-index 4336cfd..f32c182 100644
+index 76e9209ed..d5ba6f525 100644
 --- a/src/node/block_template_manager.cpp
 +++ b/src/node/block_template_manager.cpp
-@@ -168,7 +168,7 @@ std::unique_ptr<CBlockTemplate> BlockTemplateManager::WaitAndCreateNewBlock(
+@@ -169,7 +169,7 @@ std::unique_ptr<CBlockTemplate> BlockTemplateManager::WaitAndCreateNewBlock(
              auto new_tmpl{CreateNewTemplate(create_options)};
  
              // If the tip changed, return the new template regardless of its fees.
@@ -20,7 +20,7 @@ index 4336cfd..f32c182 100644
  
              // Calculate the original template total fees if we haven't already
              if (current_fees == -1) {
-@@ -178,7 +178,7 @@ std::unique_ptr<CBlockTemplate> BlockTemplateManager::WaitAndCreateNewBlock(
+@@ -179,7 +179,7 @@ std::unique_ptr<CBlockTemplate> BlockTemplateManager::WaitAndCreateNewBlock(
              // Check if fees increased enough to return the new template
              const CAmount new_fees = std::accumulate(new_tmpl->vTxFees.begin(), new_tmpl->vTxFees.end(), CAmount{0});
              Assume(wait_options.fee_threshold != MAX_MONEY);
@@ -28,4 +28,4 @@ index 4336cfd..f32c182 100644
 +            if (new_fees >= current_fees + wait_options.fee_threshold) return std::move(new_tmpl);
          }
  
-         now = NodeClock::now();
+         now = SteadyClock::now();
