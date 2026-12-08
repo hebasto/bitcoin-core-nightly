@@ -8,10 +8,10 @@ they are removed.
 Applied by .github/workflows/windows-cl-x86_64.yml.
 
 diff --git a/src/test/util_not_null_tests.cpp b/src/test/util_not_null_tests.cpp
-index 53dce02..b5b7d58 100644
+index 68b7b9c19..f3565036b 100644
 --- a/src/test/util_not_null_tests.cpp
 +++ b/src/test/util_not_null_tests.cpp
-@@ -109,8 +109,11 @@ BOOST_AUTO_TEST_CASE(check_cross_type_conversion)
+@@ -114,8 +114,11 @@ BOOST_AUTO_TEST_CASE(check_cross_type_conversion)
      };
  
      // Assume checks failed conversions during constant evaluation.

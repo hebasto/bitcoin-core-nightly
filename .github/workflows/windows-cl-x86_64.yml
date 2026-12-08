@@ -133,7 +133,7 @@ jobs:
         shell: ctest --build-config Release --extra-verbose --script {0}
         run: |
           include("$ENV{GITHUB_WORKSPACE}/ctest_config.cmake")
-          set(ENV{CXXFLAGS} "/utf-8 /Zc:__cplusplus /wd4018 /wd4065 /wd4146 /wd4244 /wd4267 /wd4715 /wd4722 /wd4805")
+          set(ENV{CXXFLAGS} "/utf-8 /Zc:__cplusplus /wd4018 /wd4065 /wd4146 /wd4244 /wd4267 /wd4646 /wd4715 /wd4722 /wd4805 /wd5283")
           set(configure_opts
             "-DWITH_ZMQ=ON"
             "--toolchain $ENV{VCPKG_INSTALLATION_ROOT}\\scripts\\buildsystems\\vcpkg.cmake"
