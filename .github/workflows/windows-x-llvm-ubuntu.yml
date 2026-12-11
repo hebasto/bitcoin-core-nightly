@@ -51,6 +51,14 @@ jobs:
         with:
           path: nightly
 
+      - name: Install LLVM MinGW toolchain
+        run: |
+          curl --location --fail --retry 5 --retry-delay 30 --retry-all-errors --output llvm_mingw_toolchain.tar.xz ${{ env.CI_LLVM_MINGW_URL }}
+          echo "${{ env.CI_LLVM_MINGW_HASH }}  llvm_mingw_toolchain.tar.xz" | sha256sum --check
+          mkdir llvm_mingw_toolchain
+          tar -xf llvm_mingw_toolchain.tar.xz -C llvm_mingw_toolchain --strip-components=1
+          echo "${GITHUB_WORKSPACE}/llvm_mingw_toolchain/bin" >> "$GITHUB_PATH"
+
       # Keep child processes from inheriting open files; see the patch header.
       - name: Patch Bitcoin Core
         run: git apply --verbose nightly/patches/windows-fopen-noinherit.patch
@@ -59,14 +67,6 @@ jobs:
       - name: Patch depends
         if: matrix.arch == 'arm64'
         run: git apply --verbose nightly/patches/windows-arm64-zeromq.patch
-
-      - name: Install LLVM MinGW toolchain
-        run: |
-          curl --location --fail --retry 5 --retry-delay 30 --retry-all-errors --output llvm_mingw_toolchain.tar.gz ${{ env.CI_LLVM_MINGW_URL }}
-          echo "${{ env.CI_LLVM_MINGW_HASH }}  llvm_mingw_toolchain.tar.gz" | sha256sum --check
-          mkdir llvm_mingw_toolchain
-          tar -xf llvm_mingw_toolchain.tar.gz -C llvm_mingw_toolchain --strip-components=1
-          echo "${GITHUB_WORKSPACE}/llvm_mingw_toolchain/bin" >> "$GITHUB_PATH"
 
       - name: Build depends
         run: |

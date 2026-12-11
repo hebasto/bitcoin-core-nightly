@@ -1,8 +1,8 @@
-name: Windows, GCC
+name: Windows, X-GCC, Fedora
 on:
   pull_request:
     paths:
-      - '.github/workflows/windows-gcc.yml'
+      - '.github/workflows/windows-x-gcc-fedora.yml'
       - '.github/workflows/windows-x-native-test.yml'
       - 'patches/windows-fopen-noinherit.patch'
       - 'patches/windows-versionbits-warning-alerts.patch'
@@ -26,8 +26,8 @@ env:
   CI_HOST: x86_64-w64-mingw32ucrt
 
 jobs:
-  windows-cross:
-    name: 'Windows, cross-build only: no GUI'
+  cross-build:
+    name: 'Windows x86_64, GCC, Fedora, cross-build only: no GUI'
     runs-on: ubuntu-latest
     container: fedora:latest
 
@@ -44,11 +44,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          dnf install -y cmake make patch ucrt64-gcc-c++ which gawk gcc
+          dnf install -y cmake make patch ucrt64-gcc-c++ which gawk gcc git
 
       # Keep child processes from inheriting open files; see the patch header.
       - name: Patch Bitcoin Core
-        run: patch -p1 -i nightly/patches/windows-fopen-noinherit.patch
+        run: git apply --verbose nightly/patches/windows-fopen-noinherit.patch
 
       - name: Build depends
         run: |
@@ -61,11 +61,11 @@ jobs:
             -DREDUCE_EXPORTS=ON \
             -DBUILD_BENCH=ON \
             -DBUILD_FUZZ_BINARY=ON \
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
             -DAPPEND_CXXFLAGS="-Wno-error=array-bounds \
               `# This false-positive warning was introduced in https://github.com/bitcoin/bitcoin/pull/35606.` \
               -Wno-error=maybe-uninitialized \
-            " \
-            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+            "
 
       - name: Build
         run: cmake --build build -j $(nproc)
@@ -80,9 +80,9 @@ jobs:
             build/test/config.ini
             build/test/with_sanitizer_env.py
 
-  windows-native-test:
-    name: 'Windows, test cross-built executables natively'
-    needs: windows-cross
+  native-test:
+    name: 'Windows x86_64, GCC, Fedora'
+    needs: cross-build
     uses: ./.github/workflows/windows-x-native-test.yml
     with:
       artifact: executables-x86_64-w64-mingw32ucrt
