@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/alpine.yml'
+      - 'patches/cdash-long-test-output.patch'
   workflow_dispatch:
     inputs:
       skip_functional_tests:
@@ -45,9 +46,19 @@ jobs:
         # the repository using the GitHub REST API instead of cloning it.
         run: echo "commit=$(awk -F '"' '/^#define GIT_COMMIT_ID/ {print $2}' src/clientversion.cpp)" >> "$GITHUB_OUTPUT"
 
+      - name: Checkout this repo
+        uses: actions/checkout@v7
+        with:
+          path: nightly
+
       - name: Install dependencies
         run: |
           apk --no-cache --update add bash build-base cmake curl linux-headers make pkgconf python3
+
+      # Fail two unit tests after 2 MB of output each; see the patch header.
+      # The `patch` tool comes with `build-base`.
+      - name: Patch Bitcoin Core
+        run: patch -p1 < nightly/patches/cdash-long-test-output.patch
 
       - name: Build depends
         run: |

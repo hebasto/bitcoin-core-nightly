@@ -1,0 +1,101 @@
+test: Fail two unit tests after 2 MB of output each
+
+An experiment to see whether CDash trims the long output of a failed
+test. Each test prints 20000 numbered 100-byte lines between BEGIN and
+END markers and then fails.
+
+`bswap_tests` prints CTEST_FULL_OUTPUT first, which makes CTest submit
+the output in full, so any trimming seen on CDash is done by CDash.
+`sanity_tests` does not, which shows what CTest's own limit for a failed
+test (CTEST_CUSTOM_MAXIMUM_FAILED_TEST_OUTPUT_SIZE, 300 KiB by default)
+leaves of it.
+
+Applied by .github/workflows/alpine.yml. Not for merging.
+
+diff --git a/src/test/bswap_tests.cpp b/src/test/bswap_tests.cpp
+index a2df1ea..b1bb8ea 100644
+--- a/src/test/bswap_tests.cpp
++++ b/src/test/bswap_tests.cpp
+@@ -6,6 +6,27 @@
+ 
+ #include <boost/test/unit_test.hpp>
+ 
++#include <cstdio>
++#include <iostream>
++#include <string>
++
++namespace {
++// Print `lines` numbered lines of exactly 100 bytes each, so that the spot
++// where an output has been cut can be read off the neighbouring lines.
++void PrintLongOutput(const std::string& tag, int lines)
++{
++    std::cout << "=== " << tag << ": BEGIN, " << lines << " lines of 100 bytes ===" << std::endl;
++    for (int i = 1; i <= lines; ++i) {
++        char prefix[64];
++        std::snprintf(prefix, sizeof(prefix), "%s line %06d of %06d ", tag.c_str(), i, lines);
++        std::string line{prefix};
++        line.resize(99, '.');
++        std::cout << line << '\n';
++    }
++    std::cout << "=== " << tag << ": END ===" << std::endl;
++}
++} // namespace
++
+ BOOST_AUTO_TEST_SUITE(bswap_tests)
+ 
+ BOOST_AUTO_TEST_CASE(bswap_tests)
+@@ -19,6 +40,12 @@ BOOST_AUTO_TEST_CASE(bswap_tests)
+     BOOST_CHECK(internal_bswap_16(u1) == e1);
+     BOOST_CHECK(internal_bswap_32(u2) == e2);
+     BOOST_CHECK(internal_bswap_64(u3) == e3);
++
++    // The magic string makes CTest keep the whole output of this test, so
++    // any trimming seen on CDash is done by CDash.
++    std::cout << "CTEST_FULL_OUTPUT" << std::endl;
++    PrintLongOutput("FULL", 20000);
++    BOOST_CHECK_MESSAGE(false, "Deliberate failure after 2 MB of output, sent to CDash in full");
+ }
+ 
+ BOOST_AUTO_TEST_SUITE_END()
+diff --git a/src/test/sanity_tests.cpp b/src/test/sanity_tests.cpp
+index 9c038db..66efc42 100644
+--- a/src/test/sanity_tests.cpp
++++ b/src/test/sanity_tests.cpp
+@@ -7,11 +7,37 @@
+ 
+ #include <boost/test/unit_test.hpp>
+ 
++#include <cstdio>
++#include <iostream>
++#include <string>
++
++namespace {
++// Print `lines` numbered lines of exactly 100 bytes each, so that the spot
++// where an output has been cut can be read off the neighbouring lines.
++void PrintLongOutput(const std::string& tag, int lines)
++{
++    std::cout << "=== " << tag << ": BEGIN, " << lines << " lines of 100 bytes ===" << std::endl;
++    for (int i = 1; i <= lines; ++i) {
++        char prefix[64];
++        std::snprintf(prefix, sizeof(prefix), "%s line %06d of %06d ", tag.c_str(), i, lines);
++        std::string line{prefix};
++        line.resize(99, '.');
++        std::cout << line << '\n';
++    }
++    std::cout << "=== " << tag << ": END ===" << std::endl;
++}
++} // namespace
++
+ BOOST_FIXTURE_TEST_SUITE(sanity_tests, BasicTestingSetup)
+ 
+ BOOST_AUTO_TEST_CASE(basic_sanity)
+ {
+   BOOST_CHECK_MESSAGE(ECC_InitSanityCheck() == true, "secp256k1 sanity test");
++
++  // No magic string here: CTest applies its own limit for the output of a
++  // failed test (CTEST_CUSTOM_MAXIMUM_FAILED_TEST_OUTPUT_SIZE) first.
++  PrintLongOutput("DEFAULT", 20000);
++  BOOST_CHECK_MESSAGE(false, "Deliberate failure after 2 MB of output, subject to CTest's own limit");
+ }
+ 
+ BOOST_AUTO_TEST_SUITE_END()
