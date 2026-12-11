@@ -1,0 +1,94 @@
+name: Windows, X-GCC, Ubuntu
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-x-gcc-ubuntu.yml'
+      - '.github/workflows/windows-x-native-test.yml'
+      - 'patches/windows-fopen-noinherit.patch'
+      - 'patches/windows-versionbits-warning-alerts.patch'
+  workflow_dispatch:
+    inputs:
+      skip_functional_tests:
+        description: 'Skip functional tests'
+        required: true
+        default: false
+        type: boolean
+  workflow_run:
+    workflows: ["Manager"]
+    types: [requested]
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}${{ github.event_name != 'pull_request' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI_HOST: x86_64-w64-mingw32ucrt
+
+jobs:
+  cross-build:
+    name: 'Windows x86_64, GCC, Ubuntu 26.10, cross-build only: no GUI'
+    runs-on: ubuntu-latest
+    container: ubuntu:26.10
+
+    steps:
+      - name: Checkout Bitcoin Core repo
+        uses: actions/checkout@v7
+        with:
+          repository: bitcoin/bitcoin
+
+      - name: Checkout this repo
+        uses: actions/checkout@v7
+        with:
+          path: nightly
+
+      # A native C compiler is required by the configure script of the depends
+      # `sqlite` package, which builds its own `jimsh0` bootstrap interpreter.
+      - name: Install dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install --no-install-recommends -y ca-certificates cmake curl g++-mingw-w64-ucrt64 gcc git libc6-dev make patch
+
+      # Keep child processes from inheriting open files; see the patch header.
+      - name: Patch Bitcoin Core
+        run: git apply --verbose nightly/patches/windows-fopen-noinherit.patch
+
+      - name: Build depends
+        run: |
+          gmake -C depends -j $(nproc) HOST=${{ env.CI_HOST }} NO_QT=1 LOG=1
+
+      - name: Generate buildsystem
+        run: |
+          cmake -B build \
+            --toolchain depends/${{ env.CI_HOST }}/toolchain.cmake \
+            -DREDUCE_EXPORTS=ON \
+            -DBUILD_BENCH=ON \
+            -DBUILD_FUZZ_BINARY=ON \
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+            -DAPPEND_CXXFLAGS="-Wno-error=array-bounds \
+              `# This false-positive warning was introduced in https://github.com/bitcoin/bitcoin/pull/35606.` \
+              -Wno-error=maybe-uninitialized \
+            "
+
+      - name: Build
+        run: cmake --build build -j $(nproc)
+
+      - name: Upload built executables
+        uses: actions/upload-artifact@v7
+        with:
+          name: executables-x86_64-w64-mingw32ucrt
+          path: |
+            build/bin/*.exe
+            build/src/**/*.exe
+            build/test/config.ini
+            build/test/with_sanitizer_env.py
+
+  native-test:
+    name: 'Windows x86_64, GCC, Ubuntu 26.10'
+    needs: cross-build
+    uses: ./.github/workflows/windows-x-native-test.yml
+    with:
+      artifact: executables-x86_64-w64-mingw32ucrt
+      skip_functional_tests: ${{ inputs.skip_functional_tests || false }}

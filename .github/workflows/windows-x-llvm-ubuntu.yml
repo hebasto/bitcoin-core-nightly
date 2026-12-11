@@ -1,0 +1,129 @@
+name: Windows, X-LLVM, Ubuntu
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-x-llvm-ubuntu.yml'
+      - '.github/workflows/windows-x-native-test.yml'
+      - 'patches/windows-fopen-noinherit.patch'
+      - 'patches/windows-versionbits-warning-alerts.patch'
+      - 'patches/windows-arm64-zeromq.patch'
+  workflow_dispatch:
+    inputs:
+      skip_functional_tests:
+        description: 'Skip functional tests'
+        required: true
+        default: false
+        type: boolean
+  workflow_run:
+    workflows: ["Manager"]
+    types: [requested]
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}${{ github.event_name != 'pull_request' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI_LLVM_MINGW_URL: https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64.tar.xz
+  CI_LLVM_MINGW_HASH: a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b
+
+jobs:
+  cross-build:
+    name: 'Windows ${{ matrix.arch }}, LLVM, Ubuntu, cross-build only: no GUI'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            host: x86_64-w64-mingw32
+          - arch: arm64
+            host: aarch64-w64-mingw32
+
+    steps:
+      - name: Checkout Bitcoin Core repo
+        uses: actions/checkout@v7
+        with:
+          repository: bitcoin/bitcoin
+
+      - name: Checkout this repo
+        uses: actions/checkout@v7
+        with:
+          path: nightly
+
+      - name: Install LLVM MinGW toolchain
+        run: |
+          curl --location --fail --retry 5 --retry-delay 30 --retry-all-errors --output llvm_mingw_toolchain.tar.xz ${{ env.CI_LLVM_MINGW_URL }}
+          echo "${{ env.CI_LLVM_MINGW_HASH }}  llvm_mingw_toolchain.tar.xz" | sha256sum --check
+          mkdir llvm_mingw_toolchain
+          tar -xf llvm_mingw_toolchain.tar.xz -C llvm_mingw_toolchain --strip-components=1
+          echo "${GITHUB_WORKSPACE}/llvm_mingw_toolchain/bin" >> "$GITHUB_PATH"
+
+      # Keep child processes from inheriting open files; see the patch header.
+      - name: Patch Bitcoin Core
+        run: git apply --verbose nightly/patches/windows-fopen-noinherit.patch
+
+      # Fix the libzmq 4.3.5 build for aarch64-w64-mingw32; see the patch header.
+      - name: Patch depends
+        if: matrix.arch == 'arm64'
+        run: git apply --verbose nightly/patches/windows-arm64-zeromq.patch
+
+      - name: Build depends
+        run: |
+          gmake -C depends -j $(nproc) HOST=${{ matrix.host }} CC=${{ matrix.host }}-clang CXX=${{ matrix.host }}-clang++ NO_QT=1 LOG=1
+
+      - name: Generate buildsystem
+        run: |
+          cmake -B build \
+            --toolchain depends/${{ matrix.host }}/toolchain.cmake \
+            -DREDUCE_EXPORTS=ON \
+            -DBUILD_BENCH=ON \
+            -DBUILD_FUZZ_BINARY=ON \
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+            -DAPPEND_CXXFLAGS="-Wno-error=return-type -Wno-error=conditional-uninitialized \
+              `# Boost.Test references BOOST_TEST_DISABLE_ALT_STACK only in its sigaction-based` \
+              `# signal handling, which is not selected on MinGW targets, so Clang reports the` \
+              `# macro defined in src/test/main.cpp as unused. Revert this once Boost.Test is` \
+              `# removed from Bitcoin Core: https://github.com/bitcoin/bitcoin/pull/35713` \
+              -Wno-error=unused-macros \
+            "
+
+      - name: Build
+        run: cmake --build build -j $(nproc)
+
+      - name: Upload built executables
+        uses: actions/upload-artifact@v7
+        with:
+          name: executables-${{ matrix.host }}
+          path: |
+            build/bin/*.exe
+            build/src/**/*.exe
+            build/test/config.ini
+            build/test/with_sanitizer_env.py
+
+  native-test:
+    name: 'Windows ${{ matrix.arch }}, LLVM, Ubuntu'
+    needs: cross-build
+    # Test the executables of one architecture even if the build of the other one failed.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            host: x86_64-w64-mingw32
+            runner: windows-2025-vs2026
+            vs_arch: amd64
+          - arch: arm64
+            host: aarch64-w64-mingw32
+            runner: windows-11-vs2026-arm
+            vs_arch: arm64
+            # See https://github.com/hebasto/bitcoin-core-nightly/issues/213.
+            excluded_tests: wallet_multiwallet
+    uses: ./.github/workflows/windows-x-native-test.yml
+    with:
+      artifact: executables-${{ matrix.host }}
+      runner: ${{ matrix.runner }}
+      arch: ${{ matrix.vs_arch }}
+      exclude: ${{ matrix.excluded_tests }}
+      skip_functional_tests: ${{ inputs.skip_functional_tests || false }}

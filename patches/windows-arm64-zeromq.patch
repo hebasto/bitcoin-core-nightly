@@ -10,7 +10,7 @@ Carry upstream libzmq commit b71434140e8ed40b1840a5704370bfc8dfdbf627
 ("Fix reading cycle count on non-msvc win-on-aarch64"), which is not in
 any 4.3.x release, as a depends patch.
 
-Applied by .github/workflows/windows-llvm-arm64.yml; not submitted
+Applied by .github/workflows/windows-x-llvm-ubuntu.yml; not submitted
 upstream because Bitcoin Core neither builds nor tests this platform.
 
 diff --git a/depends/packages/zeromq.mk b/depends/packages/zeromq.mk
