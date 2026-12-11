@@ -63,7 +63,15 @@ jobs:
           pwsh.exe -Command "dumpbin.exe /imports bin\bitcoind.exe | Select-String -Pattern '\S+\.dll' -CaseSensitive:$false" || exit 1
           bin\bitcoind.exe -version || exit 1
 
+      - name: Fetch test data
+        shell: bash
+        run: |
+          mkdir unit_test_data
+          curl --location --fail --retry 5 --retry-delay 30 --retry-all-errors --output unit_test_data/script_assets_test.json https://github.com/bitcoin-core/qa-assets/raw/main/unit_test_data/script_assets_test.json
+
       - name: Run unit tests
+        env:
+          DIR_UNIT_TEST_DATA: ${{ github.workspace }}/unit_test_data
         run: |
           bin\test_bitcoin.exe -l test_suite
           src\secp256k1\bin\exhaustive_tests.exe
