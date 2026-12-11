@@ -36,18 +36,22 @@ jobs:
         shell: pwsh -Command "$PSNativeCommandUseErrorActionPreference = $true; $ErrorActionPreference = 'Stop'; & '{0}'"
 
     steps:
+      # The source tree is needed only by the functional tests.
       - name: Checkout Bitcoin Core repo
+        if: ${{ ! inputs.skip_functional_tests }}
         uses: actions/checkout@v7
         with:
           repository: bitcoin/bitcoin
 
       - name: Checkout this repo
+        if: ${{ ! inputs.skip_functional_tests }}
         uses: actions/checkout@v7
         with:
           path: nightly
 
       # Make feature_versionbits_warning.py wait for both alerts; see the patch header.
       - name: Patch functional tests
+        if: ${{ ! inputs.skip_functional_tests }}
         run: git apply --verbose nightly/patches/windows-versionbits-warning-alerts.patch
 
       - name: Download built executables
@@ -82,6 +86,7 @@ jobs:
           src\univalue\unitester.exe
 
       - name: Adjust paths in test\config.ini
+        if: ${{ ! inputs.skip_functional_tests }}
         run: |
           (Get-Content "test\config.ini") -replace '(?<=^SRCDIR=).*', '${{ github.workspace }}' -replace '(?<=^BUILDDIR=).*', '${{ github.workspace }}' -replace '(?<=^RPCAUTH=).*', '${{ github.workspace }}\share\rpcauth\rpcauth.py' | Set-Content "test\config.ini"
           Get-Content "test\config.ini"
