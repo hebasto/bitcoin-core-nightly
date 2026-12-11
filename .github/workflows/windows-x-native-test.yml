@@ -1,0 +1,90 @@
+name: Windows, X, native test
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: 'Name of the artifact with the cross-built executables'
+        required: true
+        type: string
+      runner:
+        description: 'Label of the Windows runner'
+        required: false
+        default: windows-2025-vs2026
+        type: string
+      arch:
+        description: 'Architecture of the executables, as VsDevCmd.bat names it'
+        required: false
+        default: amd64
+        type: string
+      exclude:
+        description: 'Comma-separated list of functional tests to exclude'
+        required: false
+        default: ''
+        type: string
+      skip_functional_tests:
+        description: 'Skip functional tests'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  native-test:
+    name: 'Native tests'
+    runs-on: ${{ inputs.runner }}
+    defaults:
+      run:
+        shell: pwsh -Command "$PSNativeCommandUseErrorActionPreference = $true; $ErrorActionPreference = 'Stop'; & '{0}'"
+
+    steps:
+      - name: Checkout Bitcoin Core repo
+        uses: actions/checkout@v7
+        with:
+          repository: bitcoin/bitcoin
+
+      - name: Checkout this repo
+        uses: actions/checkout@v7
+        with:
+          path: nightly
+
+      # Make feature_versionbits_warning.py wait for both alerts; see the patch header.
+      - name: Patch functional tests
+        run: git apply --verbose nightly/patches/windows-versionbits-warning-alerts.patch
+
+      - name: Download built executables
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact }}
+
+      - name: Check 'bitcoind.exe' executable
+        # https://learn.microsoft.com/en-us/cpp/build/building-on-the-command-line?view=msvc-180#developer_command_file_locations
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=${{ inputs.arch }} -host_arch=${{ inputs.arch }} -no_logo
+          pwsh.exe -Command "dumpbin.exe /imports bin\bitcoind.exe | Select-String -Pattern '\S+\.dll' -CaseSensitive:$false" || exit 1
+          bin\bitcoind.exe -version || exit 1
+
+      - name: Run unit tests
+        run: |
+          bin\test_bitcoin.exe -l test_suite
+          src\secp256k1\bin\exhaustive_tests.exe
+          src\secp256k1\bin\noverify_tests.exe
+          src\secp256k1\bin\tests.exe
+          src\univalue\object.exe
+          src\univalue\unitester.exe
+
+      - name: Adjust paths in test\config.ini
+        run: |
+          (Get-Content "test\config.ini") -replace '(?<=^SRCDIR=).*', '${{ github.workspace }}' -replace '(?<=^BUILDDIR=).*', '${{ github.workspace }}' -replace '(?<=^RPCAUTH=).*', '${{ github.workspace }}\share\rpcauth\rpcauth.py' | Set-Content "test\config.ini"
+          Get-Content "test\config.ini"
+
+      - name: Run functional tests
+        if: ${{ ! inputs.skip_functional_tests }}
+        shell: bash
+        env:
+          PYTHONUTF8: 1
+        run: |
+          py -3 -m pip install pyzmq
+          py -3 test/functional/test_runner.py -j $(($NUMBER_OF_PROCESSORS * 2)) --combinedlogslen=99999999 \
+            --tmpdirprefix "$RUNNER_TEMP" \
+            --extended \
+            --timeout-factor=40 ${{ inputs.exclude && format('--exclude {0}', inputs.exclude) }}

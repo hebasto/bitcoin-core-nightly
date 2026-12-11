@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/windows-llvm-arm64.yml'
+      - '.github/workflows/windows-x-native-test.yml'
       - 'patches/windows-fopen-noinherit.patch'
       - 'patches/windows-versionbits-warning-alerts.patch'
       - 'patches/windows-arm64-zeromq.patch'
@@ -85,7 +86,7 @@ jobs:
       - name: Upload built executables
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.CI_HOST }}-executables-${{ github.run_id }}
+          name: executables-aarch64-w64-mingw32
           path: |
             build/bin/*.exe
             build/src/**/*.exe
@@ -94,64 +95,12 @@ jobs:
 
   windows-aarch64-native-test:
     name: 'Windows ARM64, test cross-built executables natively'
-    runs-on: windows-11-vs2026-arm
     needs: windows-aarch64-cross
-    defaults:
-      run:
-        shell: pwsh -Command "$PSNativeCommandUseErrorActionPreference = $true; $ErrorActionPreference = 'Stop'; & '{0}'"
-
-    steps:
-      - name: Checkout Bitcoin Core repo
-        uses: actions/checkout@v7
-        with:
-          repository: bitcoin/bitcoin
-
-      - name: Checkout this repo
-        uses: actions/checkout@v7
-        with:
-          path: nightly
-
-      # Make feature_versionbits_warning.py wait for both alerts; see the patch header.
-      - name: Patch functional tests
-        run: git apply --verbose nightly/patches/windows-versionbits-warning-alerts.patch
-
-      - name: Download built executables
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ env.CI_HOST }}-executables-${{ github.run_id }}
-
-      - name: Check 'bitcoind.exe' executable
-        # https://learn.microsoft.com/en-us/cpp/build/building-on-the-command-line?view=msvc-180#developer_command_file_locations
-        shell: cmd
-        run: |
-          call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=arm64 -host_arch=arm64 -no_logo
-          pwsh.exe -Command "dumpbin.exe /imports bin\bitcoind.exe | Select-String -Pattern '\S+\.dll' -CaseSensitive:$false" || exit 1
-          bin\bitcoind.exe -version || exit 1
-
-      - name: Run unit tests
-        run: |
-          bin\test_bitcoin.exe -l test_suite
-          src\secp256k1\bin\exhaustive_tests.exe
-          src\secp256k1\bin\noverify_tests.exe
-          src\secp256k1\bin\tests.exe
-          src\univalue\object.exe
-          src\univalue\unitester.exe
-
-      - name: Adjust paths in test\config.ini
-        run: |
-          (Get-Content "test\config.ini") -replace '(?<=^SRCDIR=).*', '${{ github.workspace }}' -replace '(?<=^BUILDDIR=).*', '${{ github.workspace }}' -replace '(?<=^RPCAUTH=).*', '${{ github.workspace }}\share\rpcauth\rpcauth.py' | Set-Content "test\config.ini"
-          Get-Content "test\config.ini"
-
-      - name: Run functional tests
-        if: ${{ ! inputs.skip_functional_tests }}
-        shell: bash
-        env:
-          PYTHONUTF8: 1
-        run: |
-          py -3 -m pip install pyzmq
-          py -3 test/functional/test_runner.py -j $(($NUMBER_OF_PROCESSORS * 2)) --combinedlogslen=99999999 \
-            --tmpdirprefix "$RUNNER_TEMP" \
-            --extended \
-            `# See https://github.com/hebasto/bitcoin-core-nightly/issues/213.` \
-            --exclude wallet_multiwallet \
-            --timeout-factor=40
+    uses: ./.github/workflows/windows-x-native-test.yml
+    with:
+      artifact: executables-aarch64-w64-mingw32
+      runner: windows-11-vs2026-arm
+      arch: arm64
+      # See https://github.com/hebasto/bitcoin-core-nightly/issues/213.
+      exclude: wallet_multiwallet
+      skip_functional_tests: ${{ inputs.skip_functional_tests || false }}
