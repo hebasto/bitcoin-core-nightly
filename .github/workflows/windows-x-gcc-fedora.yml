@@ -44,7 +44,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          dnf install -y cmake make patch ucrt64-gcc-c++ which gawk gcc git
+          dnf install -y cmake make patch ucrt64-gcc-c++ which gawk gcc git python3
 
       # Keep child processes from inheriting open files; see the patch header.
       - name: Patch Bitcoin Core
@@ -57,10 +57,12 @@ jobs:
       - name: Generate buildsystem
         run: |
           cmake -B build \
+            --preset dev-mode \
             --toolchain depends/${{ env.CI_HOST }}/toolchain.cmake \
+            -DBUILD_GUI=OFF \
+            -DENABLE_IPC=OFF \
+            -DWITH_USDT=OFF \
             -DREDUCE_EXPORTS=ON \
-            -DBUILD_BENCH=ON \
-            -DBUILD_FUZZ_BINARY=ON \
             -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
             -DAPPEND_CXXFLAGS="-Wno-error=array-bounds \
               `# This false-positive warning was introduced in https://github.com/bitcoin/bitcoin/pull/35606.` \
@@ -75,6 +77,7 @@ jobs:
         with:
           name: executables-x86_64-w64-mingw32ucrt
           path: |
+            build/bin/*.dll
             build/bin/*.exe
             build/src/**/*.exe
             build/test/config.ini
