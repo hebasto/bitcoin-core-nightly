@@ -56,12 +56,12 @@ jobs:
           - release: '14.5'
             filesystem: 'UFS'
             image: '14.5'
-          - release: '15.1'
+          - release: '15.2'
             filesystem: 'UFS'
-            image: '15.1'
-          - release: '15.1'
+            image: '15.2'
+          - release: '15.2'
             filesystem: 'ZFS'
-            image: '15.1-zfs'
+            image: '15.2-zfs'
             # posix_fallocate() is disabled on ZFS, and the fallback
             # implementation of AllocateFileRange() is broken.
             # See https://github.com/bitcoin/bitcoin/issues/33128.
