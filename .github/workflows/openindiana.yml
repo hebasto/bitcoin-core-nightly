@@ -108,7 +108,7 @@ jobs:
 
       - name: Build Boost
         env:
-          BOOST_VERSION: '1.92.0'
+          BOOST_VERSION: '1.93.0'
         run: |
           set -e
           curl --location --fail --retry 5 --retry-delay 30 --retry-all-errors --output boost.tar.xz https://github.com/boostorg/boost/releases/download/boost-${{ env.BOOST_VERSION }}/boost-${{ env.BOOST_VERSION }}-cmake.tar.xz
@@ -125,31 +125,32 @@ jobs:
 
       - name: Build Cap'n Proto
         env:
-          CAPNPROTO_VERSION: '1.5.0'
+          CAPNPROTO_VERSION: '1.6.1'
         run: |
           set -e
           curl --location --fail --retry 5 --retry-delay 30 --retry-all-errors --remote-name https://capnproto.org/capnproto-c++-${{ env.CAPNPROTO_VERSION }}.tar.gz
           tar xf capnproto-c++-${{ env.CAPNPROTO_VERSION }}.tar.gz
           cd capnproto-c++-${{ env.CAPNPROTO_VERSION }}
           # Cap'n Proto sets TCP_NODELAY on every accepted socket and tolerates
-          # the resulting EINVAL only on FreeBSD. On illumos setsockopt() also
-          # returns EINVAL for a Unix socket whose peer closed before accept(),
-          # so accept() throws and the IPC listener stops for good. This is the
-          # illumos variant of bitcoin-core/libmultiprocess#319, which Bitcoin
-          # Core patches for macOS in depends/patches/capnp/.
+          # the resulting EINVAL only on FreeBSD and macOS. On illumos setsockopt()
+          # also returns EINVAL for a Unix socket whose peer closed before
+          # accept(), so accept() throws and the IPC listener stops for good. This
+          # is the illumos variant of bitcoin-core/libmultiprocess#319, which
+          # Cap'n Proto 1.6 fixes for macOS.
           # TODO: Drop this patch once Cap'n Proto handles illumos upstream.
           cat << 'PATCH' > illumos-accept-dead-socket.patch
           --- a/src/kj/async-io-unix.c++
           +++ b/src/kj/async-io-unix.c++
-          @@ -1357,8 +1357,9 @@
+          @@ -1369,10 +1369,11 @@
                          ownFd.get(), IPPROTO_TCP, TCP_NODELAY, (char*)&one, sizeof(one))) {
                      case EOPNOTSUPP:
                      case ENOPROTOOPT: // (returned for AF_UNIX in cygwin)
-          -#if __FreeBSD__
-          -          case EINVAL: // (returned for AF_UNIX in FreeBSD)
-          +#if __FreeBSD__ || __illumos__
-          +          case EINVAL: // (returned for AF_UNIX in FreeBSD, and on illumos for a Unix
-          +                       // socket whose peer has already closed)
+          -#if __APPLE__ || __FreeBSD__
+          +#if __APPLE__ || __FreeBSD__ || __illumos__
+                     case EINVAL:
+                       // On FreeBSD, EINVAL is returned for AF_UNIX sockets.
+                       // On macOS, EINVAL may be returned for sockets that are already dead (due to a race with RST).
+          +            // On illumos, EINVAL is returned for a Unix socket whose peer has already closed.
            #endif
                        break;
                      default:
