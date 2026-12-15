@@ -72,6 +72,10 @@ jobs:
             sys_packages: 'zeromq'
             pkgsrc_build_zeromq: false
             cmake_vars: '"-DAPPEND_CPPFLAGS=-DKJ_NO_EXCEPTIONS=0"' # Needed for the default GCC 12.5.0.
+            # Cap'n Proto 1.6.1 in depends does not build with the default GCC 12.5.0.
+            # For GCC older than 14, its `kj/common.h` undefines the `__has_feature`
+            # stub from NetBSD's <sys/cdefs.h>, which system headers included
+            # afterwards, such as <amd64/types.h>, still use.
             dep_packages: 'gcc15'
             dep_options: >-
               build_CC=/usr/pkg/gcc15/bin/gcc
