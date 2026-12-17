@@ -1,0 +1,82 @@
+name: Windows, X-GCC, Fedora, Debug
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-x-gcc-fedora-debug.yml'
+      - '.github/workflows/windows-x-native-test.yml'
+      - 'patches/windows-fopen-noinherit.patch'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Manager"]
+    types: [requested]
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}${{ github.event_name != 'pull_request' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI_HOST: x86_64-w64-mingw32ucrt
+
+jobs:
+  cross-build:
+    name: 'Windows x86_64, GCC, Fedora, Debug, cross-build only: no GUI'
+    runs-on: ubuntu-latest
+    container: fedora:latest
+
+    steps:
+      - name: Checkout Bitcoin Core repo
+        uses: actions/checkout@v7
+        with:
+          repository: bitcoin/bitcoin
+
+      - name: Checkout this repo
+        uses: actions/checkout@v7
+        with:
+          path: nightly
+
+      - name: Install dependencies
+        run: |
+          dnf install -y cmake make patch ucrt64-gcc-c++ which gawk gcc git python3
+
+      # Keep child processes from inheriting open files; see the patch header.
+      - name: Patch Bitcoin Core
+        run: git apply --verbose nightly/patches/windows-fopen-noinherit.patch
+
+      - name: Build depends
+        run: |
+          gmake -C depends -j $(nproc) HOST=${{ env.CI_HOST }} NO_QT=1 LOG=1
+
+      # The "Debug" configuration defines DEBUG_LOCKORDER, which the other
+      # MinGW-w64 jobs do not cover; see https://github.com/bitcoin/bitcoin/issues/36973.
+      - name: Generate buildsystem
+        run: |
+          cmake -B build \
+            --preset dev-mode \
+            --toolchain depends/${{ env.CI_HOST }}/toolchain.cmake \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_GUI=OFF \
+            -DENABLE_IPC=OFF \
+            -DWITH_USDT=OFF \
+            -DREDUCE_EXPORTS=ON
+
+      - name: Build
+        run: cmake --build build -j $(nproc)
+
+      - name: Upload built executables
+        uses: actions/upload-artifact@v7
+        with:
+          name: executables-x86_64-w64-mingw32ucrt-debug
+          path: |
+            build/bin/*.dll
+            build/bin/*.exe
+            build/src/**/*.exe
+
+  native-test:
+    name: 'Windows x86_64, GCC, Fedora, Debug'
+    needs: cross-build
+    uses: ./.github/workflows/windows-x-native-test.yml
+    with:
+      artifact: executables-x86_64-w64-mingw32ucrt-debug
+      # As in the clang-cl "Debug" job, the functional tests are not run.
+      skip_functional_tests: true
