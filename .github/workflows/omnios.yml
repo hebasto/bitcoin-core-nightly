@@ -67,11 +67,16 @@ jobs:
         with:
           release: ${{ matrix.release }}
           mem: 12288
+          # With `ooce/library/libuv` 1.53.0, published on 2026-12-19,
+          # `ctest` hangs intermittently without any output. CMake uses
+          # libuv to run child processes.
+          # TODO: Drop the version pin once the hang is fixed in libuv.
           prepare: |
             set -e
             pkg list -H -o name,publisher,version > packages_before
             pkg install ${{ matrix.packages }} \
               ooce/developer/cmake \
+              ooce/library/libuv@1.51.0 \
               ooce/developer/ninja \
               ooce/file/lsof \
               database/sqlite-3 \
