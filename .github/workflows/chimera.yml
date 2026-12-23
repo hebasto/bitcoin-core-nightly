@@ -24,6 +24,14 @@ jobs:
         with:
           repository: bitcoin/bitcoin
 
+      - name: Patch pip flags
+        # There are no `pycapnp` wheels for Python 3.15, so pip builds it from
+        # source. The bundled Cap'n Proto uses `std::nullptr_t` without including
+        # <cstddef>, which fails with libc++ 23 in pre-C++20 modes.
+        # TODO: Drop this step once `pycapnp` provides wheels for Python 3.15 or
+        # bundles https://github.com/capnproto/capnproto/pull/2966.
+        run: sed -i 's/pip3 install/env CXXFLAGS="-include cstddef" pip3 install/' ci/test/01_base_install.sh
+
       - name: Configure Docker
         uses: ./.github/actions/configure-docker
 
