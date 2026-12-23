@@ -18,9 +18,17 @@ jobs:
   macos-cross:
     name: 'macOS-cross to arm64, CMake nightly build'
     runs-on: ubuntu-latest
+    env:
+      FILE_ENV: ./ci/test/00_setup_env_mac_cross.sh
+      # Keep the build tree on the runner, so that the binaries can be handed
+      # over to the native test job.
+      DANGER_CI_ON_HOST_FOLDERS: 1
+    outputs:
+      commit: ${{ steps.checkout.outputs.commit }}
 
     steps:
       - name: Checkout Bitcoin Core repo
+        id: checkout
         uses: actions/checkout@v7
         with:
           repository: bitcoin/bitcoin
@@ -53,10 +61,74 @@ jobs:
       - name: CMake version
         run: cmake-snapshot/bin/cmake --version
 
+      - name: Configure environment
+        uses: ./.github/actions/configure-environment
+
       - name: Configure Docker
         uses: ./.github/actions/configure-docker
 
+      - name: Clear unnecessary files
+        uses: ./.github/actions/clear-files
+
       - name: CI script
-        env:
-          FILE_ENV: ./ci/test/00_setup_env_mac_cross.sh
         run: ./ci/test_run_all.sh
+
+      - name: Archive macOS arm64 binaries
+        run: |
+          tar -cf macos-arm64-binaries.tar \
+            --directory="${BASE_BUILD_DIR}" \
+            --exclude='bin/fuzz' \
+            bin \
+            lib/libbitcoinkernel.dylib \
+            src/secp256k1/bin \
+            src/univalue/object \
+            src/univalue/unitester \
+            test/config.ini
+
+      - name: Upload macOS arm64 binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-arm64-binaries
+          path: macos-arm64-binaries.tar
+          if-no-files-found: error
+
+  # Mirrors the "macOS arm64, test cross-built" job of Bitcoin Core's own CI and
+  # runs its `.github/ci-macos-cross.py` script.
+  macos-native-test:
+    name: 'macOS arm64, test cross-built'
+    needs: macos-cross
+    runs-on: macos-26
+    env:
+      PREVIOUS_RELEASES_DIR: ${{ github.workspace }}/previous_releases
+
+    steps:
+      # The functional tests must come from the commit that was built.
+      - name: Checkout Bitcoin Core repo
+        uses: actions/checkout@v7
+        with:
+          repository: bitcoin/bitcoin
+          ref: ${{ needs.macos-cross.outputs.commit }}
+
+      - name: Install uv
+        env:
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: brew install --quiet uv
+
+      - name: Download macOS arm64 binaries
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-arm64-binaries
+
+      - name: Unpack cross-built binaries
+        run: python3 .github/ci-macos-cross.py unpack_binaries
+
+      - name: Prepare macOS test environment
+        run: python3 .github/ci-macos-cross.py prepare_tests
+
+      - name: Run unit tests
+        run: python3 .github/ci-macos-cross.py run_unit_tests
+
+      - name: Run functional tests
+        env:
+          TEST_RUNNER_EXTRA: '--timeout-factor=40 --extended'
+        run: python3 .github/ci-macos-cross.py run_functional_tests
