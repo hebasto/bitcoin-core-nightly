@@ -70,6 +70,12 @@ The newest GCC development snapshot is built by the [GCC snapshot](https://githu
 |------------------|--------|-------|
 | macOS ARM64, Xcode 27 | [![macOS, arm64](https://github.com/hebasto/bitcoin-core-nightly/actions/workflows/macos.yml/badge.svg?event=workflow_run)](https://github.com/hebasto/bitcoin-core-nightly/actions/workflows/macos.yml?query=event%3Aworkflow_run) | No depends |
 
+## macOS, Intel
+
+| Operating System | Status | Notes |
+|------------------|--------|-------|
+| macOS 15, Xcode 26.3 <br> macOS 26, Xcode 26.6 | [![macOS, Intel](https://github.com/hebasto/bitcoin-core-nightly/actions/workflows/macos-intel.yml/badge.svg?event=workflow_run)](https://github.com/hebasto/bitcoin-core-nightly/actions/workflows/macos-intel.yml?query=event%3Aworkflow_run) | Build with depends <br> USDT - N/A |
+
 ## macOS, cross-build
 
 Runs Bitcoin Core's own [`00_setup_env_mac_cross.sh`](https://github.com/bitcoin/bitcoin/blob/master/ci/test/00_setup_env_mac_cross.sh) CI configuration, patched to use a [CMake nightly build](https://cmake.org/files/dev/) and to treat linker warnings as errors.
